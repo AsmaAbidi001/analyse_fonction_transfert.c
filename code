@@ -1,0 +1,342 @@
+#include <stdio.h>
+#include <math.h>
+
+#define ORDRE_MAX 2
+#define PI 3.14159265359
+
+typedef struct {
+    float coeff[ORDRE_MAX + 1]; 
+    int ordre;
+} Polynome;
+
+typedef struct {
+    Polynome N;
+    Polynome D;
+} FonctionTransfert;
+
+
+FonctionTransfert obtenir_coeffs(); 
+void analyser_systeme(FonctionTransfert TF);
+void analyser_ordre_un(Polynome D, Polynome N);
+void analyser_ordre_deux(Polynome D, Polynome N);
+void calculer_et_afficher_poles(Polynome D);
+void afficher_reponse_temporelle(Polynome D, Polynome N);
+
+
+int main() {
+    FonctionTransfert TF;
+
+    printf("**************************************************\n");
+    printf("     Analyseur de Fonction de Transfert COMPLET\n");
+    printf("**************************************************\n");
+
+    TF = obtenir_coeffs(); 
+    analyser_systeme(TF);
+
+    printf("\n---------------- FIN D'ANALYSE -----------------\n");
+    return 0;
+}
+
+
+FonctionTransfert obtenir_coeffs() {
+    FonctionTransfert TF_locale;
+    char *nom;
+    int max_o = ORDRE_MAX;
+    
+    nom = "Dénominateur (D(s))";
+    
+    printf("\n-> [DENOMINATEUR] Entrez l'ordre du %s (max %d): ", nom, max_o);
+    scanf("%d", &TF_locale.D.ordre); 
+
+    if (TF_locale.D.ordre < 0 || TF_locale.D.ordre > max_o) {
+        printf("   Ordre invalide. L'ordre sera mis à %d par défaut.\n", max_o);
+        TF_locale.D.ordre = max_o;
+    }
+    
+    for (int i = 0; i <= max_o; i++) {
+        TF_locale.D.coeff[i] = 0.0;
+    }
+
+    printf("   Entrez les coefficients de %s (du terme constant s^0 au terme d'ordre le plus élevé):\n", nom);
+    for (int i = 0; i <= TF_locale.D.ordre; i++) {
+        printf("   Coefficient de s^%d: ", i);
+        scanf("%f", &TF_locale.D.coeff[i]); 
+    }
+
+    nom = "Numérateur (N(s))";
+    
+    printf("\n-> [NUMERATEUR] Entrez l'ordre du %s (max %d): ", nom, max_o);
+    scanf("%d", &TF_locale.N.ordre);
+
+    if (TF_locale.N.ordre < 0 || TF_locale.N.ordre > max_o) {
+        TF_locale.N.ordre = 0;
+    }
+
+    for (int i = 0; i <= max_o; i++) {
+        TF_locale.N.coeff[i] = 0.0;
+    }
+
+    printf("   Entrez les coefficients de %s (du terme constant s^0 au terme d'ordre le plus élevé):\n", nom);
+    for (int i = 0; i <= TF_locale.N.ordre; i++) {
+        printf("   Coefficient de s^%d: ", i);
+        scanf("%f", &TF_locale.N.coeff[i]);
+    }
+    
+    return TF_locale;
+}
+
+
+void analyser_systeme(FonctionTransfert TF) {
+    int ordre = TF.D.ordre;
+    
+    Polynome D = TF.D;
+    Polynome N = TF.N; 
+
+    if (N.ordre > D.ordre) {
+        printf("\nATTENTION: Fonction de transfert IMPROPRE (ordre(N) > ordre(D)).\n");
+    }
+
+    printf("\n--- Identification du Système ---\n");
+    printf("Ordre du système: %d\n", ordre);
+    
+    if (D.coeff[ordre] == 0.0) {
+        printf("ERREUR: Le coefficient du terme d'ordre le plus élevé est nul. L'analyse ne peut pas continuer.\n");
+        return; 
+    }
+
+    if (ordre == 1) {
+        analyser_ordre_un(D, N);
+    } else if (ordre == 2) {
+        analyser_ordre_deux(D, N);
+    } else if (ordre == 0) {
+        printf("Le système est d'ordre 0 (Gain pur: G(s) = %.4f).\n", N.coeff[0] / D.coeff[0]);
+    } else {
+        printf("Le programme est configuré uniquement pour les systèmes d'ordre 1 et 2.\n");
+    }
+
+    if (ordre > 0 && ordre <= ORDRE_MAX) {
+        calculer_et_afficher_poles(D);
+        afficher_reponse_temporelle(D, N);
+    }
+}
+
+
+void analyser_ordre_un(Polynome D, Polynome N) {
+    
+    float a0 = D.coeff[0]; 
+    float a1 = D.coeff[1]; 
+    float b0 = N.coeff[0]; 
+
+    if (a0 == 0.0) {
+        printf("ERREUR: Le terme constant du dénominateur (a0) est nul.\n");
+        return;
+    }
+
+    float K = b0 / a0;          
+    float tau = a1 / a0;        
+    float wc = 1.0 / fabsf(tau); 
+
+    printf("\n--- Paramètres du Premier Ordre ---\n");
+    printf("• Forme standard: G(s) = K / (1 + tau*s)\n");
+    printf("• Gain Statique (K): %.4f\n", K);
+    printf("• Constante de Temps (tau): %.4f s\n", tau);
+    printf("• Pulsation de Coupure (wc): %.4f rad/s\n", wc);
+    
+    if (tau > 0.0) {
+        printf("• Régime: Apériodique (Stable)\n");
+    } else if (tau < 0.0) {
+        printf("• Régime: Apériodique (Instable, pôle positif)\n");
+    }
+
+    if (tau > 0.0) {
+        float tr_5 = 3.0 * tau; 
+        float tm = 2.2 * tau; 
+        
+        printf("\n--- Réponse à l'Échelon Unitaire (u(t)) ---\n");
+        printf("• Temps de Montée (tm 10-90%%): %.4f s\n", tm);
+        printf("• Temps de Réponse (tr à 5%%): %.4f s (environ 3*tau)\n", tr_5);
+        printf("• Dépassement (D) : 0%% (Apériodique)\n");
+    }
+}
+
+
+void analyser_ordre_deux(Polynome D, Polynome N) {
+    
+    float a0 = D.coeff[0]; 
+    float a1 = D.coeff[1]; 
+    float a2 = D.coeff[2]; 
+    float b0 = N.coeff[0]; 
+    
+    float w0_sq = a0 / a2; 
+    
+    if (w0_sq <= 0.0) {
+        printf("ERREUR: a0/a2 <= 0. Le système est instable ou mal défini.\n");
+        return; 
+    }
+    
+    float w0 = sqrtf(w0_sq);          
+    float zeta = (a1 / a2) / (2.0 * w0);
+    float K = b0 / a0;                   
+
+    printf("\n--- Paramètres du Second Ordre ---\n");
+    printf("• Forme standard: G(s) = (K*w0^2) / (s^2 + 2*xi*w0*s + w0^2)\n");
+    printf("• Gain Statique (K): %.4f\n", K);
+    printf("• Pulsation Naturelle (w0): %.4f rad/s\n", w0);
+    printf("• Facteur d'Amortissement ($\\xi$): %.4f\n", zeta);
+
+    printf("\n• Régime (Type d'Amortissement):\n");
+    
+    if (zeta > 1.0) {
+        printf("  -> **Apériodique (Sur-amorti)**\n");
+    } else if (zeta == 1.0) {
+        printf("  -> **Critiquement Amorti**\n");
+    } else if (zeta < 1.0 && zeta > 0.0) {
+        printf("  -> **Pseudo-périodique (Sous-amorti / Oscillant Amorti)**\n");
+
+        float wr = 0.0;
+        if (zeta < 1.0 / sqrtf(2.0)) { 
+            wr = w0 * sqrtf(1.0 - 2.0 * zeta * zeta); 
+            printf("• Pulsation de Résonance (wr): %.4f rad/s\n", wr);
+        } else {
+            printf("• Pas de résonance (wr).\n");
+        }
+        
+        float term = 1.0 - 2.0 * zeta * zeta;
+        float wc_over_w0_sq = term + sqrtf(powf(term, 2.0) + 1.0); 
+        float wc = w0 * sqrtf(wc_over_w0_sq); 
+        printf("• Pulsation de Coupure (wc): %.4f rad/s\n", wc);
+
+        float zeta_sq = zeta * zeta;
+        float w_d = w0 * sqrtf(1.0 - zeta_sq); 
+        
+        float Tp = PI / w_d;
+        float D_exp = expf(-zeta * PI / sqrtf(1.0 - zeta_sq));
+        float D_perc = 100.0 * D_exp;
+        float tm = (PI - acosf(zeta)) / w_d;
+        float tr_5 = 3.0 / (zeta * w0);
+
+        printf("\n--- Réponse à l'Échelon Unitaire (u(t)) ---\n");
+        printf("• Temps de Montée (tm 0-100%% approx): %.4f s\n", tm);
+        printf("• Temps de Pic (Tp): %.4f s\n", Tp);
+        printf("• Dépassement (D): %.2f %% (D = exp(-xi*Pi / sqrt(1-xi^2)))\n", D_perc);
+        printf("• Temps de Réponse (tr à 5%% approx): %.4f s (environ 3/(xi*w0))\n", tr_5);
+
+    } else if (zeta == 0.0) {
+        printf("  -> **Oscillatoire (Non amorti)**\n");
+    } else { 
+        printf("  -> **Instable**\n");
+    }
+    
+    if (zeta >= 1.0) {
+        float tr_5 = 4.6 / (zeta * w0); 
+        printf("\n--- Réponse à l'Échelon Unitaire (u(t)) ---\n");
+        printf("• Temps de Réponse (tr à 5%% approx): %.4f s\n", tr_5);
+        printf("• Dépassement (D) : 0%% (Apériodique)\n");
+    }
+}
+
+
+void calculer_et_afficher_poles(Polynome D) {
+    int ordre = D.ordre;
+    printf("\n--- Calcul des Pôles ---\n");
+    
+    if (ordre == 1) {
+        float a0 = D.coeff[0];
+        float a1 = D.coeff[1];
+
+        if (a1 == 0.0) {
+            printf("  Pôle indéfini (a1=0).\n");
+            return;
+        }
+        float p1 = -a0 / a1;
+        printf("  • Pôle p1: %.4f\n", p1);
+        
+        if (p1 > 0.0) printf("  -> Pôle sur le Demi-Plan Droit (Instable).\n");
+        else if (p1 == 0.0) printf("  -> Pôle à l'origine (Stabilité limite).\n");
+        else printf("  -> Pôle sur le Demi-Plan Gauche (Stable).\n");
+
+    } else if (ordre == 2) {
+        float a0 = D.coeff[0];
+        float a1 = D.coeff[1];
+        float a2 = D.coeff[2];
+        
+        float discriminant = a1 * a1 - 4.0 * a2 * a0;
+
+        if (discriminant >= 0.0) {
+            float p1 = (-a1 + sqrtf(discriminant)) / (2.0 * a2); 
+            float p2 = (-a1 - sqrtf(discriminant)) / (2.0 * a2);
+            
+            printf("  • Pôle p1: %.4f (Réel)\n", p1);
+            printf("  • Pôle p2: %.4f (Réel)\n", p2);
+
+        } else {
+            float real_part = -a1 / (2.0 * a2);
+            float imaginary_part = sqrtf(-discriminant) / (2.0 * a2); 
+            
+            printf("  • Pôle p1: %.4f + j%.4f (Complexe conjugué)\n", real_part, imaginary_part);
+            printf("  • Pôle p2: %.4f - j%.4f (Complexe conjugué)\n", real_part, imaginary_part);
+        }
+        
+        float real_part_check = -a1 / (2.0 * a2);
+        if (real_part_check > 0.0) {
+            printf("  -> Pôles avec partie réelle POSITIVE (Système Instable).\n");
+        } else if (real_part_check == 0.0 && discriminant < 0.0) {
+            printf("  -> Pôles imaginaires purs (Système Marginalement Stable/Non Amorti).\n");
+        } else {
+            printf("  -> Pôles avec partie réelle NÉGATIVE (Système Stable).\n");
+        }
+    }
+}
+
+
+void afficher_reponse_temporelle(Polynome D, Polynome N) {
+    int ordre = D.ordre;
+    float K = N.coeff[0] / D.coeff[0];
+    
+    printf("\n\n=============== RÉPONSE TEMPORELLE y(t) ===============\n");
+
+    if (ordre == 1) {
+        float tau = D.coeff[1] / D.coeff[0]; 
+        
+        printf("\n--- Système de Premier Ordre ---\n");
+        
+        printf("\n[1] Entrée Échelon (Indicielle) E(s) = A/s:\n");
+        printf("    Sortie : y(t) = A * K * [1 - exp(-t/tau)]\n");
+        printf("    Valeur Finale : y(inf) = A * K\n");
+        
+        
+        printf("\n[2] Entrée Rampe R(s) = B/s^2:\n");
+        printf("    Sortie : y(t) = B * K * [t - tau + tau * exp(-t/tau)]\n");
+        printf("    Erreur Statique de Poursuite (e_s): B * K * tau\n");
+        
+        printf("\n[3] Entrée Impulsion (Dirac):\n");
+        printf("    Sortie : y(t) = (K/tau) * exp(-t/tau)\n");
+
+    } else if (ordre == 2) {
+        float a0 = D.coeff[0]; 
+        float a1 = D.coeff[1]; 
+        float a2 = D.coeff[2]; 
+        float w0 = sqrtf(a0 / a2); 
+        float zeta = (a1 / a2) / (2.0 * w0); 
+
+        printf("\n--- Système de Second Ordre ---\n");
+        
+        printf("\n[1] Entrée Échelon (Indicielle) E(s) = A/s (Régime Oscillatoire 0 < xi < 1):\n");
+        
+        if (zeta < 1.0 && zeta > 0.0) {
+            float w_d = w0 * sqrtf(1.0 - zeta * zeta);
+            float phi = atan2f(w_d, zeta * w0);
+            
+            printf("    Sortie : y(t) = A * K * [1 - (1/sqrt(1-xi^2)) * exp(-xi*w0*t) * sin(w_d*t + phi)]\n");
+            printf("    Valeur Finale : y(inf) = A * K\n");
+            
+
+        } else if (zeta >= 1.0) {
+            printf("    Sortie : y(t) possède des termes exponentiels réels (plus complexe à écrire, Apériodique)\n");
+            
+        }
+
+        printf("\n[2] Entrée Rampe R(s) = B/s^2:\n");
+        printf("    Erreur Statique de Poursuite (e_s) : B * (2*xi / w0)\n");
+    }
+}
